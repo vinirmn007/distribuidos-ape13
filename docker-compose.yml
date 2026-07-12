@@ -1,0 +1,62 @@
+version: '3.8'
+
+services:
+  master:
+    image: postgres:15
+    container_name: master
+    environment:
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: admin
+      POSTGRES_DB: testdb
+    volumes:
+      - ./init-master.sh:/docker-entrypoint-initdb.d/init-master.sh
+    networks:
+      - pg_network
+    ports:
+      - "5432:5432"
+  
+  replica1:
+    image: postgres:15
+    container_name: replica1
+    environment:
+      PGPASSWORD: replicapass
+    depends_on:
+      - master
+    networks:
+      - pg_network
+    ports:
+      - "5433:5432"
+    command: >
+      bash -c "
+      if [ ! -s /var/lib/postgresql/data/PG_VERSION ]; then
+        echo 'Iniciando pg_basebackup...'
+        rm -rf /var/lib/postgresql/data/*
+        until pg_isready -h master -p 5432 -U admin; do sleep 1; done
+        pg_basebackup -h master -D /var/lib/postgresql/data -U replicator -vP -R
+      fi;
+      exec docker-entrypoint.sh postgres"
+
+  replica2:
+    image: postgres:15
+    container_name: replica2
+    environment:
+      PGPASSWORD: replicapass
+    depends_on:
+      - master
+    networks:
+      - pg_network
+    ports:
+      - "5434:5432"
+    command: >
+      bash -c "
+      if [ ! -s /var/lib/postgresql/data/PG_VERSION ]; then
+        echo 'Iniciando pg_basebackup...'
+        rm -rf /var/lib/postgresql/data/*
+        until pg_isready -h master -p 5432 -U admin; do sleep 1; done
+        pg_basebackup -h master -D /var/lib/postgresql/data -U replicator -vP -R
+      fi;
+      exec docker-entrypoint.sh postgres"
+
+networks:
+  pg_network:
+    driver: bridge
